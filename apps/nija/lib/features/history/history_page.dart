@@ -300,8 +300,11 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                                   message: PlatformInfo.isDesktop
                                       ? 'Copy anything: it shows up here and syncs to your other devices.'
                                       : 'Copy something, then open the app or tap Capture.',
-                                  action: PlatformInfo.isMobile
-                                      ? FilledButton.icon(
+                                  action: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (PlatformInfo.isMobile)
+                                        FilledButton.icon(
                                           onPressed: syncNow,
                                           icon: const Icon(
                                             Icons.content_paste_rounded,
@@ -309,8 +312,43 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                                           label: const Text(
                                             'Capture clipboard',
                                           ),
+                                        ),
+                                      if (ref
+                                          .watch(settingsProvider)
+                                          .syncsRemotely)
+                                        TextButton.icon(
+                                          key: const ValueKey(
+                                            'empty-add-device',
+                                          ),
+                                          onPressed: () => context.go(
+                                            '/settings/devices/pair',
+                                          ),
+                                          icon: const Icon(
+                                            Icons.devices_rounded,
+                                            size: 18,
+                                          ),
+                                          label: const Text(
+                                            'Add your other devices',
+                                          ),
                                         )
-                                      : null,
+                                      else
+                                        TextButton.icon(
+                                          key: const ValueKey(
+                                            'empty-choose-db',
+                                          ),
+                                          onPressed: () => context.go(
+                                            '/settings/backend',
+                                          ),
+                                          icon: const Icon(
+                                            Icons.storage_rounded,
+                                            size: 18,
+                                          ),
+                                          label: const Text(
+                                            'Sync with your own database',
+                                          ),
+                                        ),
+                                    ],
+                                  ),
                                 )
                         : _GroupedList(
                             rows,

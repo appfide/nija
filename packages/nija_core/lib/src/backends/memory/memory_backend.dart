@@ -60,6 +60,10 @@ class MemoryBackend implements SyncBackend {
   }
 
   @override
+  Future<void> createSchema({Map<String, String> admin = const {}}) async =>
+      _check();
+
+  @override
   Future<void> upsert(List<ClipItem> items) async {
     _check();
     upsertCalls++;

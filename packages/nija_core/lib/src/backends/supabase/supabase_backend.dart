@@ -30,6 +30,13 @@ class SupabaseBackend implements SyncBackend {
     docsPath: 'docs/backends/supabase.md',
     supportsRealtime: true,
     supportsBlobs: true,
+    startUrl: 'https://supabase.com/dashboard/new',
+    startLabel: 'Create a free Supabase project',
+    startSteps: [
+      'Create a free project at supabase.com. It takes about two minutes.',
+      'Open Project Settings → API Keys, copy the Project URL and the publishable key, and paste them below.',
+      'Tap Check database. If the tables are missing, tap Open SQL editor and press Run there, or let Nija set them up with an access token.',
+    ],
     configSchema: <ConfigField>[
       ConfigField(
         key: 'url',
@@ -82,6 +89,7 @@ class SupabaseBackend implements SyncBackend {
   );
 
   SupabaseClient? _client;
+  late String _url;
   late String _table;
   late String _devicesTable;
   String? _email;
@@ -101,7 +109,8 @@ class SupabaseBackend implements SyncBackend {
     _devicesTable = config.stringOr('devices_table', 'devices');
     _email = config.string('email');
     _password = config.string('password');
-    _client = SupabaseClient(config.require('url'), config.require('anon_key'));
+    _url = config.require('url');
+    _client = SupabaseClient(_url, config.require('anon_key'));
   }
 
   Future<void> _ensureAuth() async {
@@ -203,15 +212,60 @@ class SupabaseBackend implements SyncBackend {
             ok: false,
             missing: missing,
             hint:
-                'Copy the setup SQL, run it in the Supabase SQL editor '
-                '(Dashboard → SQL → New query), then test again.',
-            setupScript: setupSql(
-              items: _table,
-              devices: _devicesTable,
-              signedIn: _email != null && _password != null,
-            ),
+                'Open the SQL editor, press Run, then check again. Or set '
+                'it up automatically with a personal access token.',
+            setupScript: _script,
+            canCreate: true,
+            adminFields: [
+              if (projectRefOf(_url) == null)
+                const ConfigField(
+                  key: 'project_ref',
+                  label: 'Project ref',
+                  kind: ConfigFieldKind.text,
+                  help: 'Project Settings → General → Project ID',
+                ),
+              const ConfigField(
+                key: 'token',
+                label: 'Personal access token',
+                kind: ConfigFieldKind.secret,
+                placeholder: 'sbp_…',
+              ),
+            ],
+            adminNote:
+                'The publishable key cannot create tables. A personal access '
+                'token can: Nija sends it to api.supabase.com once to run the '
+                'setup and does not keep it. Revoke it in the dashboard when '
+                'this is done.',
+            adminUrl: 'https://supabase.com/dashboard/account/tokens',
+            consoleUrl: sqlEditorUrl(projectRefOf(_url), _script),
+            consoleLabel: 'Open SQL editor',
           );
   }
+
+  String get _script => setupSql(
+    items: _table,
+    devices: _devicesTable,
+    signedIn: _email != null && _password != null,
+  );
+
+  @override
+  Future<void> createSchema({Map<String, String> admin = const {}}) async {
+    final token = admin['token']?.trim() ?? '';
+    final ref = (admin['project_ref'] ?? projectRefOf(_url) ?? '').trim();
+    if (token.isEmpty || ref.isEmpty) {
+      throw BackendException(
+        'Creating tables needs a Supabase personal access token.',
+        isAuth: true,
+      );
+    }
+    await runSetup(projectRef: ref, accessToken: token, sql: _script);
+  }
+
+  /// The project's SQL editor with [sql] filled in, ready to run. Without a
+  /// [projectRef] (custom domain) the dashboard asks which project.
+  static String sqlEditorUrl(String? projectRef, String sql) =>
+      'https://supabase.com/dashboard/project/${projectRef ?? '_'}/sql/new'
+      '?content=${Uri.encodeComponent(sql)}';
 
   @override
   Future<void> upsert(List<ClipItem> items) async {
@@ -548,7 +602,7 @@ class SupabaseBackend implements SyncBackend {
       return BackendException(
         redactSecrets(
           'Supabase: the Nija tables are missing (${e.message}). Open '
-          'Settings → Database and test the connection to set them up.',
+          'Settings → Database and tap Check database to set them up.',
         ),
         cause: e,
       );

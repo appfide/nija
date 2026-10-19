@@ -32,6 +32,13 @@ class FirestoreBackend implements SyncBackend {
     displayName: 'Firebase Firestore',
     description: 'Google Cloud Firestore via REST. Free Spark tier available.',
     docsPath: 'docs/backends/firestore.md',
+    startUrl: 'https://console.firebase.google.com',
+    startLabel: 'Open the Firebase console',
+    startSteps: [
+      'Create a Firebase project, then Build → Firestore Database → Create database.',
+      'Build → Authentication → Sign-in method: turn on Email/Password, then add a user under Users. Use the same user on every device.',
+      'Paste the Project ID and Web API key (Project settings → General) and that user below, tap Check database, and publish the rules Nija gives you.',
+    ],
     configSchema: <ConfigField>[
       ConfigField(
         key: 'project_id',
@@ -214,7 +221,15 @@ class FirestoreBackend implements SyncBackend {
         return SchemaCheck(
           ok: false,
           missing: const ['security rules'],
-          hint: 'Deploy the rules from ${descriptorStatic.docsPath}',
+          hint:
+              'Copy the rules, open Firestore → Rules in the Firebase '
+              'console, replace what is there, press Publish, then check '
+              'again.',
+          setupScript: rules,
+          consoleUrl:
+              'https://console.firebase.google.com/project/'
+              '${Uri.encodeComponent(_project)}/firestore/rules',
+          consoleLabel: 'Open Firestore rules',
         );
       }
       throw toBackendException(e, context: 'Firestore');
@@ -222,6 +237,26 @@ class FirestoreBackend implements SyncBackend {
       throw toBackendException(e, context: 'Firestore');
     }
   }
+
+  /// Security rules that let each signed-in user read and write only the
+  /// documents under their own `users/{uid}`, which is where this adapter
+  /// keeps everything.
+  static const String rules = '''
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
+''';
+
+  @override
+  Future<void> createSchema({Map<String, String> admin = const {}}) async =>
+      throw BackendException(
+        'Firestore rules can only be published in the Firebase console.',
+      );
 
   @override
   Future<void> upsert(List<ClipItem> items) async {

@@ -52,6 +52,10 @@ class TimedBackend implements SyncBackend {
   Future<SchemaCheck> verifySchema() => inner.verifySchema();
 
   @override
+  Future<void> createSchema({Map<String, String> admin = const {}}) =>
+      inner.createSchema(admin: admin);
+
+  @override
   Future<void> upsert(List<ClipItem> items) =>
       _within(dataTimeout, 'Sending clips', inner.upsert(items));
 

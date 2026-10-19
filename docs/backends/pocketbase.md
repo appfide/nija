@@ -3,9 +3,15 @@
 Self-hosted single binary (`./pocketbase serve`). SSE realtime. Direct client
 access; no extra server.
 
-## 1. Import collections
+## 1. Create the collections
 
-Admin UI → Settings → Import collections → paste:
+Quickest: enter the server URL and the user from step 2 in the app, tap
+**Check database**, then **Set up automatically** and enter the superuser
+email and password. Nija signs in as the superuser once, creates both
+collections with the fields, indexes and rules below (or adds the fields an
+older collection lacks), and does not keep the superuser login.
+
+Or by hand: Admin UI → Settings → Import collections → paste:
 
 ```json
 [

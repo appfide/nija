@@ -5,6 +5,14 @@ CouchDB ≥ 3.0 and Cloudant.
 
 ## 1. Create the database and index
 
+Quickest: enter the server URL, database name and your login in the app,
+tap **Check database**, then **Set up automatically**. If your login may
+not create databases, Nija asks for the admin login once (it does not keep
+it), creates the database and the index below, and adds your login to the
+database's members.
+
+Or by hand:
+
 ```sh
 export COUCH=https://couch.example.com:5984
 export AUTH=admin:YOUR_PASSWORD          # admin only for setup

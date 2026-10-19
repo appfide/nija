@@ -4,16 +4,19 @@ Direct client → Supabase project (PostgREST + Realtime). No server component.
 
 ## 1. Create the schema
 
-Quickest: enter the project URL and key in the app and press **Test
-connection & schema**. Then either
+Quickest: enter the project URL and key in the app and tap **Check
+database**. Then either
 
+- **Open SQL editor**: opens your project's SQL editor with the setup SQL
+  already filled in (and on the clipboard); press **Run**, then check
+  again; or
 - **Set up automatically**: paste a [personal access
   token](https://supabase.com/dashboard/account/tokens) with database write
   access. Nija runs the setup through the Supabase Management API
   (`POST /v1/projects/{ref}/database/query`, currently in beta), sends the
   token only to `api.supabase.com` for that request, and does not store it.
   Revoke the token afterwards if you like; or
-- **Copy setup SQL** and run it in the SQL Editor yourself.
+- **Copy setup SQL** and paste it into the SQL Editor yourself.
 
 The script is generated for your table names and sign-in mode; it creates
 what is missing, upgrades older schemas, sets the row level security policy

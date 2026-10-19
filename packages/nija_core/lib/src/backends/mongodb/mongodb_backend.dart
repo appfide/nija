@@ -26,6 +26,13 @@ class MongoDbBackend implements SyncBackend {
     description:
         'MongoDB Atlas or self-hosted, via direct driver connection over TLS.',
     docsPath: 'docs/backends/mongodb.md',
+    startUrl: 'https://www.mongodb.com/cloud/atlas/register',
+    startLabel: 'Create a free Atlas cluster',
+    startSteps: [
+      'Create a free MongoDB Atlas cluster (or use your own server).',
+      'Database Access: add a user with readWrite on a database named nija. Network Access: allow the networks your devices use.',
+      'Paste the connection string below with /nija after the host, tap Check database, then Set up automatically.',
+    ],
     configSchema: <ConfigField>[
       ConfigField(
         key: 'uri',
@@ -133,10 +140,38 @@ class MongoDbBackend implements SyncBackend {
           : SchemaCheck(
               ok: false,
               missing: missing,
-              hint: 'Run the mongosh script in ${descriptorStatic.docsPath}',
+              hint:
+                  'Set it up automatically, or run the mongosh script in '
+                  '${descriptorStatic.docsPath}.',
+              canCreate: true,
             );
     } catch (e) {
       throw _wrap(e);
+    }
+  }
+
+  @override
+  Future<void> createSchema({Map<String, String> admin = const {}}) async {
+    try {
+      final db = await _open();
+      final names = (await db.getCollectionNames()).whereType<String>().toSet();
+      for (final c in [_collection, _devicesCollection]) {
+        if (!names.contains(c)) await db.createCollection(c);
+      }
+      final items = _items(db);
+      await items.createIndex(keys: {'updated_at': 1});
+      await items.createIndex(keys: {'device_id': 1, 'updated_at': 1});
+    } catch (e) {
+      final w = _wrap(e);
+      if ('$e'.contains('not authorized') || '$e'.contains('Unauthorized')) {
+        throw BackendException(
+          'This MongoDB user may not create collections. Give it the '
+          'readWrite role on the database.',
+          cause: e,
+          isAuth: true,
+        );
+      }
+      throw w;
     }
   }
 

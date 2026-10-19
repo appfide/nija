@@ -15,6 +15,9 @@ class BackendDescriptor {
     this.supportsRealtime = false,
     this.supportsBlobs = false,
     this.maxInlineBytes = 1024 * 1024,
+    this.startSteps = const [],
+    this.startUrl,
+    this.startLabel,
   });
 
   /// Stable identifier persisted in settings (`supabase`, `couchdb`, ...).
@@ -42,6 +45,16 @@ class BackendDescriptor {
 
   /// Largest payload inlined as base64 in the document.
   final int maxInlineBytes;
+
+  /// Getting started, in order: from no database to a working one. Shown
+  /// above the settings form.
+  final List<String> startSteps;
+
+  /// Where to create the database (sign-up page or download).
+  final String? startUrl;
+
+  /// Label of the button that opens [startUrl].
+  final String? startLabel;
 
   /// Absolute URL of the setup guide on GitHub.
   String get docsUrl => 'https://github.com/appfide/nija/blob/main/$docsPath';

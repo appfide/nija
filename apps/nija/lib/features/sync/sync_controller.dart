@@ -386,6 +386,26 @@ class SyncController extends Notifier<SyncStatus> {
     await _engine?.syncNow();
   }
 
+  /// Creates the missing schema of [config]'s database, with its saved
+  /// credentials or with [admin] for this call only. Throws
+  /// [BackendException] (`isAuth` when [admin] is needed).
+  Future<void> createSchema(
+    BackendConfig config, {
+    Map<String, String> admin = const {},
+  }) async {
+    final b = ref.read(backendRegistryProvider).create(config.backendId);
+    try {
+      await b.connect(config);
+      await b.createSchema(admin: admin);
+    } on BackendException {
+      rethrow;
+    } catch (e) {
+      throw BackendException(redactSecrets('$e'), cause: e);
+    } finally {
+      await b.dispose();
+    }
+  }
+
   /// Tests a backend configuration without touching the running engine.
   Future<(ConnectionCheck, SchemaCheck?)> probe(BackendConfig config) async {
     final b = ref.read(backendRegistryProvider).create(config.backendId);
@@ -1103,6 +1123,7 @@ class SyncController extends Notifier<SyncStatus> {
       ref.read(pendingTrustProvider.notifier).request = t;
     });
     _statusSub = engine.statusStream.listen((st) {
+      if (!ref.mounted) return;
       state = st;
       if (st.phase == SyncPhase.revoked) {
         unawaited(
@@ -1111,6 +1132,7 @@ class SyncController extends Notifier<SyncStatus> {
       }
     });
     _devicesSub = engine.devices.listen((list) {
+      if (_devicesOut.isClosed) return;
       _devicesOut.add(list);
       if (s.syncsRemotely) {
         if (repo.loadRegisteredScope() != scope) {
@@ -1130,6 +1152,11 @@ class SyncController extends Notifier<SyncStatus> {
       if (newest != null) await _clipboard?.write(newest);
     });
     await engine.start();
+    // Torn down while starting: nothing may emit into closed streams.
+    if (!ref.mounted) {
+      await _stopEngine();
+      return;
+    }
     _retention = Timer.periodic(
       const Duration(hours: 12),
       (_) => runRetention(),
