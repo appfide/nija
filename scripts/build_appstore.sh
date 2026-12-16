@@ -53,12 +53,22 @@ mkdir -p "$OUT"
 
 echo "building $platform $version ($sha)"
 
+# Sign in with Supabase: the OAuth app's id and secret, kept out of git in
+# apps/nija/supabase_oauth.env. Without it the build offers only the manual
+# setup.
+oauth=()
+if [ -f "$APP_DIR/supabase_oauth.env" ]; then
+  oauth=(--dart-define-from-file=supabase_oauth.env)
+else
+  echo "note: $APP_DIR/supabase_oauth.env missing; building without Sign in with Supabase"
+fi
+
 case "$platform" in
   ios)
     (cd "$APP_DIR" && flutter build ipa --release \
       --export-method app-store \
       --dart-define "APP_VERSION=$version" --dart-define "GIT_SHA=$sha" \
-      --dart-define STORE_BUILD=true \
+      --dart-define STORE_BUILD=true ${oauth[@]+"${oauth[@]}"} \
       --no-tree-shake-icons >/dev/null) || true
 
     cat > "$OUT/ExportOptions-ios.plist" <<EOF
@@ -137,7 +147,7 @@ EOF
     # archive carries this version rather than whatever ran before.
     (cd "$APP_DIR" && flutter build macos --release \
       --dart-define "APP_VERSION=$version" --dart-define "GIT_SHA=$sha" \
-      --dart-define STORE_BUILD=true >/dev/null)
+      --dart-define STORE_BUILD=true ${oauth[@]+"${oauth[@]}"} >/dev/null)
     (cd "$APP_DIR/macos" && xcodebuild -workspace Runner.xcworkspace -scheme Runner \
       -configuration Release -archivePath "$OUT/Nija-macos.xcarchive" archive >/dev/null)
     xcodebuild -exportArchive \

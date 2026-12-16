@@ -92,7 +92,7 @@ class SettingsRepository {
     // Secrets are read together: while a keychain prompt is pending each
     // read waits for SecretStore.timeout, and in sequence those add up.
     Future<String?> valueOf(ConfigField f) async => f.isSensitive
-        ? _secure.read(_kSecret(backendId, f.key))
+        ? await _secure.read(_kSecret(backendId, f.key))
         : _prefs.getString(_kPlain(backendId, f.key));
     final values = await Future.wait(fields.map(valueOf));
     final out = <String, String>{};

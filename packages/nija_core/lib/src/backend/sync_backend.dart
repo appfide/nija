@@ -1,6 +1,7 @@
 import 'package:meta/meta.dart';
 import 'package:nija_core/src/backend/backend_config.dart';
 import 'package:nija_core/src/backend/backend_descriptor.dart';
+import 'package:nija_core/src/backend/config_field.dart';
 import 'package:nija_core/src/model/clip_item.dart';
 import 'package:nija_core/src/model/device.dart';
 
@@ -39,6 +40,12 @@ class SchemaCheck {
     this.missing = const [],
     this.hint,
     this.setupScript,
+    this.canCreate = false,
+    this.adminFields = const [],
+    this.adminNote,
+    this.adminUrl,
+    this.consoleUrl,
+    this.consoleLabel,
   });
 
   /// Everything the adapter needs exists.
@@ -46,7 +53,13 @@ class SchemaCheck {
     : ok = true,
       missing = const [],
       hint = null,
-      setupScript = null;
+      setupScript = null,
+      canCreate = false,
+      adminFields = const [],
+      adminNote = null,
+      adminUrl = null,
+      consoleUrl = null,
+      consoleLabel = null;
 
   /// Whether the schema is complete.
   final bool ok;
@@ -60,6 +73,27 @@ class SchemaCheck {
   /// Script that creates or upgrades the schema for the current settings,
   /// safe to run more than once, when the adapter can generate one.
   final String? setupScript;
+
+  /// Whether [SyncBackend.createSchema] can create what is missing, with
+  /// the saved credentials or with [adminFields].
+  final bool canCreate;
+
+  /// What to ask for when the saved credentials may not create the schema
+  /// (a superuser, an admin login, an access token). Used once, never saved.
+  final List<ConfigField> adminFields;
+
+  /// Why [adminFields] are needed and what happens to them.
+  final String? adminNote;
+
+  /// Where to get what [adminFields] ask for.
+  final String? adminUrl;
+
+  /// Page of the database's own console where the user can finish the
+  /// setup by hand (with [setupScript] already filled in when it can be).
+  final String? consoleUrl;
+
+  /// Label of the button that opens [consoleUrl].
+  final String? consoleLabel;
 }
 
 /// Error raised by a backend adapter. `message` is already redacted.
@@ -108,9 +142,16 @@ abstract class SyncBackend {
   /// Cheap round-trip that validates credentials and reachability.
   Future<ConnectionCheck> testConnection();
 
-  /// Checks that tables / collections / indexes exist. Never creates them,
-  /// the user provisions the database following the docs.
+  /// Checks that tables / collections / indexes exist. Never creates them;
+  /// that is [createSchema], which runs only when the user asks.
   Future<SchemaCheck> verifySchema();
+
+  /// Creates what [verifySchema] reports missing, when
+  /// [SchemaCheck.canCreate]. Uses the saved credentials, or [admin] (the
+  /// values of [SchemaCheck.adminFields]) for this call only. Throws a
+  /// [BackendException] with `isAuth` set when the saved credentials may
+  /// not do it and [admin] is needed.
+  Future<void> createSchema({Map<String, String> admin = const {}});
 
   /// Inserts or replaces [items] by `id`. Must be idempotent.
   Future<void> upsert(List<ClipItem> items);

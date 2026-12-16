@@ -120,7 +120,8 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, target: android, cmd: "flutter build apk --debug" }
-          - { os: ubuntu-latest, target: linux,   cmd: "flutter build linux --debug" }
+          # Pinned: ubuntu-latest (26.04, newer clang) fails -Werror on hotkey_manager_linux 0.2.0 (sometimes-uninitialized).
+          - { os: ubuntu-24.04, target: linux,   cmd: "flutter build linux --debug" }
           - { os: macos-latest,  target: macos,   cmd: "flutter build macos --debug" }
           - { os: windows-latest, target: windows, cmd: "flutter build windows --debug" }
     steps:
@@ -134,6 +135,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      # The current windows-latest image has no unzip, and flutter-action's setup.sh needs it (exit 127).
+      - name: Windows unzip for flutter-action
+        if: matrix.target == 'windows'
+        run: choco install unzip -y --no-progress
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}

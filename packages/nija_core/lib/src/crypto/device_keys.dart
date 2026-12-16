@@ -63,7 +63,7 @@ class DeviceKeys {
     if (bytes.length != 64) {
       throw const FormatException('device keys must be 64 bytes');
     }
-    return fromSeeds(bytes.sublist(0, 32), bytes.sublist(32));
+    return await fromSeeds(bytes.sublist(0, 32), bytes.sublist(32));
   }
 
   /// Both seeds as one base64 string for secure storage / pairing codes.

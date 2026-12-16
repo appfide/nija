@@ -60,37 +60,36 @@ Pick one and follow its guide:
 
 ### Quick start for each database
 
-Every option below has a free tier or runs on your own machine. The full guides add row level security, retention and upgrade notes.
+Every option below has a free tier or runs on your own machine. The app shows these steps too, under *Getting started* on the database screen, and after you enter the address it checks the database and offers **Set up automatically** to create what is missing. The full guides add row level security, retention and upgrade notes.
 
-**Supabase** (hosted Postgres, realtime)
-1. Create a project at [supabase.com](https://supabase.com/dashboard).
-2. Authentication → Users → *Add user* (tick *Auto confirm*); this is the login the app uses.
-3. In Nija: *Choose a database → Supabase*, enter the Project URL and the publishable key from *Settings → API*, and the user's email and password.
-4. Press *Test connection & schema*, then *Set up automatically* (paste a [personal access token](https://supabase.com/dashboard/account/tokens) once; it is not stored) or *Copy setup SQL* and run it in the SQL Editor. Save.
+**Supabase** (hosted Postgres, realtime; the quickest)
+
+In Nija: *Choose a database → Supabase → Sign in with Supabase*. Sign in on supabase.com (or sign up, free) and approve Nija; it creates a project in your account, sets up the tables, a private sync account and row level security, turns off sign-ups for anyone else, then gives back its access. Nothing to copy or paste. [What it does, step by step](docs/backends/supabase.md#sign-in-with-supabase-easiest).
+
+Or connect a project yourself:
+1. Create a project at [supabase.com](https://supabase.com/dashboard/new).
+2. In Nija: *Choose a database → Supabase*, paste the Project URL and the publishable key from *Project Settings → API Keys*. Optionally add a user from *Authentication → Users* (tick *Auto confirm*) and enter its email and password, so row level security scopes the rows to it.
+3. Tap *Check database*, then either *Open SQL editor* (the setup SQL is already in it; press *Run*) or *Set up automatically* with a [personal access token](https://supabase.com/dashboard/account/tokens), used once and not stored.
 
 **PocketBase** (one self-hosted binary, realtime)
-1. Download [PocketBase](https://pocketbase.io/docs/) and run `./pocketbase serve`.
-2. Admin UI → Settings → *Import collections*, paste the JSON from [the guide](docs/backends/pocketbase.md).
-3. Collections → `users` → *New record* with an email and password.
-4. In Nija: *PocketBase*, enter the server URL (for example `http://192.168.1.10:8090`) and that email and password. Test, save.
+1. Download [PocketBase](https://pocketbase.io/docs/), run `./pocketbase serve`, and create the superuser on its admin page (`/_/`).
+2. Collections → `users` → *New record* with an email and password.
+3. In Nija: *PocketBase*, enter the server URL (for example `http://192.168.1.10:8090`) and that user. *Check database*, then *Set up automatically* with the superuser login, used once and not stored. Or import the JSON from [the guide](docs/backends/pocketbase.md) yourself.
 
 **CouchDB or IBM Cloudant** (realtime)
-1. Create a database named `nija` and its index (two `curl` commands in [the guide](docs/backends/couchdb.md)).
-2. Create a non-admin user and make it a member of `nija`.
-3. In Nija: *CouchDB*, enter the server URL, `nija` and that user. Test, save.
+1. Install CouchDB 3 (or create a Cloudant instance) and create a non-admin user.
+2. In Nija: *CouchDB*, enter the server URL, `nija` and that user. *Check database*, then *Set up automatically*: it creates the database and its index with the admin login, used once and not stored, and makes your user a member. The `curl` commands in [the guide](docs/backends/couchdb.md) do the same.
 
 **Firebase Firestore** (polling)
 1. Create a project at [console.firebase.google.com](https://console.firebase.google.com), then a Firestore database in production mode.
-2. Authentication → enable *Email/Password* and add a user.
-3. Paste the security rules from [the guide](docs/backends/firestore.md).
-4. In Nija: *Firestore*, enter the Project ID, the Web API key and that user. Test, save.
+2. Authentication → enable *Email/Password* and add a user. Use the same user on every device.
+3. In Nija: *Firestore*, enter the Project ID, the Web API key and that user. *Check database*, then *Open Firestore rules*: the rules are on your clipboard; paste them over the existing ones and press *Publish*. Firebase lets only its console publish rules.
 
 **MongoDB Atlas or self-hosted** (polling)
 1. Create a database user with `readWrite` on a database named `nija`, and allow your devices' IP addresses.
-2. Create the `clip_items` and `devices` collections and the index (three `mongosh` lines in [the guide](docs/backends/mongodb.md)).
-3. In Nija: *MongoDB*, paste the connection string `mongodb+srv://USER:PASSWORD@cluster…/nija`. Test, save.
+2. In Nija: *MongoDB*, paste the connection string `mongodb+srv://USER:PASSWORD@cluster…/nija`. *Check database*, then *Set up automatically* creates the collections and indexes with that same user. The `mongosh` lines in [the guide](docs/backends/mongodb.md) do the same.
 
-Then open the app → *Settings → Database*, paste the values, **Test connection & schema**, save. For Supabase, *Set up automatically* creates the tables with a one-off personal access token (or *Copy setup SQL* to run it yourself). A new group is encrypted and signed by default; add the other devices from *Settings → Devices → Add a device*, which hands them the key through the PIN-protected pairing code.
+Saving checks the database first and says what is still missing. A new group is encrypted and signed by default; add the other devices from *Settings → Devices → Add a device*, which hands them the key through the PIN-protected pairing code, and on the other device tap *Join with a code*.
 
 ## Platform notes
 

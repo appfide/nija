@@ -273,7 +273,7 @@ re-add them with a pairing code.
 `devices` gained membership, key and signature columns; `clip_items`
 gained `target_device_id`, `key_version` and `sig`. Schema-less backends
 (CouchDB, Firestore, MongoDB) need nothing. Supabase and PocketBase need
-the upgrade snippet in their guide; **Test connection & schema** reports
+the upgrade snippet in their guide; **Check database** reports
 what is missing, and PocketBase refuses to sync until the fields exist
 because it silently drops unknown ones.
 

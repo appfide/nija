@@ -15,7 +15,9 @@ database* is too broad; choose **Specific privileges → readWrite on
 `nija`**. Then Network Access → allow your devices' IPs (or
 `0.0.0.0/0` if they roam; then E2E encryption is mandatory).
 
-In `mongosh`:
+Then in the app paste the connection string, tap **Check database** and
+**Set up automatically**: it creates both collections and the two indexes
+below with the same user. Or in `mongosh`:
 
 ```js
 use nija

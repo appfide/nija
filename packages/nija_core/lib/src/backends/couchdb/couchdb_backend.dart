@@ -17,8 +17,12 @@ import 'package:nija_core/src/util/http_errors.dart';
 /// Mango `_find` on `updated_at`; realtime uses the `_changes` longpoll feed.
 /// Required index is documented in `docs/backends/couchdb.md`.
 class CouchDbBackend implements SyncBackend {
-  /// Creates an unconnected adapter.
-  CouchDbBackend({Dio? dio}) : _injectedDio = dio;
+  /// Creates an unconnected adapter. [dio] and `adminDio` replace the HTTP
+  /// clients in tests.
+  CouchDbBackend({
+    Dio? dio,
+    this._adminDio,
+  }) : _injectedDio = dio;
 
   /// Descriptor shared with the registry.
   static const BackendDescriptor descriptorStatic = BackendDescriptor(
@@ -29,6 +33,13 @@ class CouchDbBackend implements SyncBackend {
     docsPath: 'docs/backends/couchdb.md',
     supportsRealtime: true,
     supportsBlobs: true,
+    startUrl: 'https://couchdb.apache.org/#download',
+    startLabel: 'Download CouchDB',
+    startSteps: [
+      'Install CouchDB 3 on a computer or server your devices can reach (or create an IBM Cloudant instance), and note the admin login.',
+      'Enter the server URL and the login Nija should use below, then tap Check database.',
+      'Tap Set up automatically: Nija creates the database and its index, and asks for the admin login once if yours may not.',
+    ],
     configSchema: <ConfigField>[
       ConfigField(
         key: 'url',
@@ -56,8 +67,11 @@ class CouchDbBackend implements SyncBackend {
   );
 
   final Dio? _injectedDio;
+  final Dio Function(String user, String password)? _adminDio;
   Dio? _dio;
   late String _db;
+  String? _base;
+  late String _user;
   StreamController<ClipItem>? _watchCtl;
   bool _watching = false;
 
@@ -69,21 +83,18 @@ class CouchDbBackend implements SyncBackend {
   @override
   Future<void> connect(BackendConfig config) async {
     _db = Uri.encodeComponent(config.stringOr('database', 'nija'));
-    final auth = base64Encode(
-      utf8.encode(
-        '${config.require('username')}:${config.require('password')}',
-      ),
-    );
-    _dio =
-        _injectedDio ??
-        newDio(
-          baseUrl: config.url('url'),
-          headers: {
-            'Authorization': 'Basic $auth',
-            'Accept': 'application/json',
-          },
-        );
+    _base = config.url('url');
+    _user = config.require('username');
+    _dio = _injectedDio ?? _client(_user, config.require('password'));
   }
+
+  Dio _client(String user, String password) => newDio(
+    baseUrl: _base,
+    headers: {
+      'Authorization': 'Basic ${base64Encode(utf8.encode('$user:$password'))}',
+      'Accept': 'application/json',
+    },
+  );
 
   @override
   Future<ConnectionCheck> testConnection() async {
@@ -108,12 +119,7 @@ class CouchDbBackend implements SyncBackend {
         await _d.get<Map<String, dynamic>>('/$_db');
       } on DioException catch (e) {
         if (e.response?.statusCode == 404) {
-          return SchemaCheck(
-            ok: false,
-            missing: ['database $_db'],
-            hint:
-                'Create the database and index per ${descriptorStatic.docsPath}',
-          );
+          return _missing(['database $_db']);
         }
         rethrow;
       }
@@ -124,15 +130,94 @@ class CouchDbBackend implements SyncBackend {
         (i) => jsonEncode(i['def']).contains('updated_at'),
       );
       if (!hasUpdated) missing.add('index on kind+updated_at');
-      return missing.isEmpty
-          ? const SchemaCheck.ready()
-          : SchemaCheck(
-              ok: false,
-              missing: missing,
-              hint: 'Create the Mango index per ${descriptorStatic.docsPath}',
-            );
+      return missing.isEmpty ? const SchemaCheck.ready() : _missing(missing);
     } catch (e) {
       throw toBackendException(e, context: 'CouchDB');
+    }
+  }
+
+  SchemaCheck _missing(List<String> missing) => SchemaCheck(
+    ok: false,
+    missing: missing,
+    hint:
+        'Set it up automatically, or create the database and index per '
+        '${descriptorStatic.docsPath}.',
+    canCreate: true,
+    adminFields: const [
+      ConfigField(
+        key: 'username',
+        label: 'Admin username',
+        kind: ConfigFieldKind.text,
+      ),
+      ConfigField(
+        key: 'password',
+        label: 'Admin password',
+        kind: ConfigFieldKind.secret,
+      ),
+    ],
+    adminNote:
+        'This login may not create databases. Nija uses the admin login once '
+        'to create the database and index and to let your login use it, and '
+        'does not keep it.',
+    consoleUrl: _base == null
+        ? null
+        : '${_base!.replaceFirst(RegExp(r'/+$'), '')}/_utils/',
+    consoleLabel: 'Open Fauxton',
+  );
+
+  @override
+  Future<void> createSchema({Map<String, String> admin = const {}}) async {
+    final name = admin['username']?.trim() ?? '';
+    final pw = admin['password'] ?? '';
+    final asAdmin = name.isNotEmpty && pw.isNotEmpty;
+    final d = asAdmin ? (_adminDio ?? _client)(name, pw) : _d;
+    try {
+      try {
+        await d.put<Object?>('/$_db');
+      } on DioException catch (e) {
+        // 412: it exists already.
+        if (e.response?.statusCode != 412) rethrow;
+      }
+      await d.post<Object?>(
+        '/$_db/_index',
+        data: {
+          'index': {
+            'fields': ['kind', 'updated_at'],
+          },
+          'name': 'kind-updated_at',
+          'type': 'json',
+        },
+      );
+      if (asAdmin && name != _user) {
+        // A new database admits only admins; add the login Nija syncs with.
+        final r = await d.get<Map<String, dynamic>>('/$_db/_security');
+        final sec = Map<String, dynamic>.of(r.data ?? const {});
+        final members = Map<String, dynamic>.of(
+          (sec['members'] as Map?)?.cast<String, dynamic>() ?? const {},
+        );
+        final names = [...(members['names'] as List? ?? const [])];
+        if (!names.contains(_user)) {
+          members['names'] = [...names, _user];
+          members['roles'] ??= <String>[];
+          sec['members'] = members;
+          sec['admins'] ??= {'names': <String>[], 'roles': <String>[]};
+          await d.put<Object?>('/$_db/_security', data: sec);
+        }
+      }
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      if (status == 401 || status == 403) {
+        throw BackendException(
+          asAdmin
+              ? 'CouchDB refused the admin login.'
+              : 'This CouchDB login may not create databases.',
+          cause: e,
+          isAuth: true,
+        );
+      }
+      throw toBackendException(e, context: 'CouchDB');
+    } finally {
+      if (asAdmin) d.close();
     }
   }
 

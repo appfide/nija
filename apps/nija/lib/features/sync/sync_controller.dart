@@ -310,21 +310,22 @@ class SyncController extends Notifier<SyncStatus> {
   });
 
   /// Push + pull now.
-  Future<void> syncNow() async => _engine?.syncNow();
+  Future<void> syncNow() async => await _engine?.syncNow();
 
   /// Reads the clipboard immediately (mobile entry points).
-  Future<void> captureNow() async => _clipboard?.checkNow();
+  Future<void> captureNow() async => await _clipboard?.checkNow();
 
   /// Checks clipboard access for the Permissions section.
   Future<ClipboardProbe> probeClipboard() async =>
-      _clipboard?.probe() ??
+      await _clipboard?.probe() ??
       const ClipboardProbe(
         ClipboardAccess.blocked,
         'Capture service not running.',
       );
 
   /// Writes [item] to the clipboard.
-  Future<void> copyToClipboard(ClipItem item) async => _clipboard?.write(item);
+  Future<void> copyToClipboard(ClipItem item) async =>
+      await _clipboard?.write(item);
 
   /// Stops recording the clipboard while [held] is true, without touching
   /// the saved *Pause capture* setting: used while the user copies a
@@ -337,7 +338,7 @@ class SyncController extends Notifier<SyncStatus> {
 
   /// Writes [text] to the clipboard without recording it in history.
   Future<void> copyTextUnrecorded(String text) async =>
-      _clipboard?.writeText(text);
+      await _clipboard?.writeText(text);
 
   /// Whether this device captured [item], and so may delete it from the
   /// group. Other devices' clips can only be removed from this device.
@@ -362,7 +363,7 @@ class SyncController extends Notifier<SyncStatus> {
   Future<void> delete(ClipItem item) async {
     final store = ref.read(localStoreProvider);
     final now = DateTime.now().toUtc();
-    if (!owns(item)) return store.hide(item.id, now);
+    if (!owns(item)) return await store.hide(item.id, now);
     await store.delete(item.id, now);
     await _engine?.syncNow();
   }
@@ -384,6 +385,26 @@ class SyncController extends Notifier<SyncStatus> {
     );
     await ref.read(localStoreProvider).enqueue(copy);
     await _engine?.syncNow();
+  }
+
+  /// Creates the missing schema of [config]'s database, with its saved
+  /// credentials or with [admin] for this call only. Throws
+  /// [BackendException] (`isAuth` when [admin] is needed).
+  Future<void> createSchema(
+    BackendConfig config, {
+    Map<String, String> admin = const {},
+  }) async {
+    final b = ref.read(backendRegistryProvider).create(config.backendId);
+    try {
+      await b.connect(config);
+      await b.createSchema(admin: admin);
+    } on BackendException {
+      rethrow;
+    } catch (e) {
+      throw BackendException(redactSecrets('$e'), cause: e);
+    } finally {
+      await b.dispose();
+    }
   }
 
   /// Tests a backend configuration without touching the running engine.
@@ -1103,6 +1124,7 @@ class SyncController extends Notifier<SyncStatus> {
       ref.read(pendingTrustProvider.notifier).request = t;
     });
     _statusSub = engine.statusStream.listen((st) {
+      if (!ref.mounted) return;
       state = st;
       if (st.phase == SyncPhase.revoked) {
         unawaited(
@@ -1111,6 +1133,7 @@ class SyncController extends Notifier<SyncStatus> {
       }
     });
     _devicesSub = engine.devices.listen((list) {
+      if (_devicesOut.isClosed) return;
       _devicesOut.add(list);
       if (s.syncsRemotely) {
         if (repo.loadRegisteredScope() != scope) {
@@ -1130,6 +1153,11 @@ class SyncController extends Notifier<SyncStatus> {
       if (newest != null) await _clipboard?.write(newest);
     });
     await engine.start();
+    // Torn down while starting: nothing may emit into closed streams.
+    if (!ref.mounted) {
+      await _stopEngine();
+      return;
+    }
     _retention = Timer.periodic(
       const Duration(hours: 12),
       (_) => runRetention(),

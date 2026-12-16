@@ -16,6 +16,7 @@ export 'src/backends/memory/memory_backend.dart';
 export 'src/backends/mongodb/mongodb_backend.dart';
 export 'src/backends/pocketbase/pocketbase_backend.dart';
 export 'src/backends/supabase/supabase_backend.dart';
+export 'src/backends/supabase/supabase_provisioner.dart';
 export 'src/crypto/admin_notice.dart';
 export 'src/crypto/cipher_ring.dart';
 export 'src/crypto/clip_cipher.dart';

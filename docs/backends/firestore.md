@@ -14,40 +14,37 @@ Polling only: no realtime.
 
 Collections are created lazily; no schema to import. Documents:
 
-- `clip_items/{uuid}`: canonical fields (including `target_device_id`, `key_version`, `sig`), timestamps as `timestamp` values
-- `devices/{uuid}`: presence, membership, key and signature fields (see the schema reference in [devices.md](../devices.md)); no migration needed from 0.1.0
+- `users/{uid}/clip_items/{uuid}`: canonical fields (including `target_device_id`, `key_version`, `sig`), timestamps as `timestamp` values
+- `users/{uid}/devices/{uuid}`: presence, membership, key and signature fields (see the schema reference in [devices.md](../devices.md)); no migration needed from 0.1.0
 
 ## 2. Security rules
 
-Firestore → Rules:
+In the app, *Check database* reports the missing rules; *Open Firestore
+rules* copies them and opens the console page, where you paste them over the
+existing ones and press **Publish**. Only the Firebase console (or the
+Firebase CLI) can publish rules; the Web API key cannot.
+
+The app keeps every document under `users/{uid}/…`, so the rules give each
+signed-in user their own subtree:
 
 ```
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() { return request.auth != null; }
-    function ownsDoc()  { return resource.data.owner_id == request.auth.uid; }
-    function ownsNew()  { return request.resource.data.owner_id == request.auth.uid; }
-
-    match /clip_items/{id} {
-      allow read:   if signedIn() && ownsDoc();
-      allow create: if signedIn() && ownsNew();
-      allow update: if signedIn() && ownsDoc() && ownsNew();
-      allow delete: if signedIn() && ownsDoc();
-    }
-    match /devices/{id} {
-      allow read:   if signedIn() && ownsDoc();
-      allow write:  if signedIn() && ownsNew();
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
     }
   }
 }
 ```
 
-The app writes `owner_id = <uid>` on every document it creates.
+Rules for top-level `clip_items` and `devices` collections (shown here in
+earlier versions of this guide) do not match where the app writes and deny
+every request; replace them with the rules above.
 
 If you rely on **anonymous** sign-in (no email/password in settings), every
-anonymous user gets a fresh uid, so rules above would isolate each device.
-Use email/password so all your devices share one uid.
+device gets its own uid and so its own subtree: the devices do not see each
+other. Use email/password so all your devices share one uid.
 
 ## 3. Index
 

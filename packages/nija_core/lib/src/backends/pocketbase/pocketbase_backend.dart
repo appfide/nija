@@ -27,6 +27,13 @@ class PocketBaseBackend implements SyncBackend {
     docsPath: 'docs/backends/pocketbase.md',
     supportsRealtime: true,
     supportsBlobs: true,
+    startUrl: 'https://pocketbase.io/docs/',
+    startLabel: 'Download PocketBase',
+    startSteps: [
+      'Download PocketBase and run ./pocketbase serve on a computer or server your devices can reach.',
+      'Open its admin page (your URL followed by /_/), create the superuser, then add a record to users for Nija.',
+      'Enter the server URL and that user below and tap Check database. Nija creates the collections with the superuser login, used once.',
+    ],
     configSchema: <ConfigField>[
       ConfigField(
         key: 'url',
@@ -71,6 +78,7 @@ class PocketBaseBackend implements SyncBackend {
   );
 
   PocketBase? _pb;
+  late String _url;
   late String _collection;
   late String _devicesCollection;
   late String _authCollection;
@@ -92,7 +100,8 @@ class PocketBaseBackend implements SyncBackend {
     _authCollection = config.stringOr('auth_collection', 'users');
     _identity = config.string('identity');
     _password = config.string('password');
-    _pb = PocketBase(config.require('url'));
+    _url = config.require('url');
+    _pb = PocketBase(_url);
   }
 
   Future<void> _ensureAuth() async {
@@ -162,8 +171,191 @@ class PocketBaseBackend implements SyncBackend {
             ok: false,
             missing: missing,
             hint:
-                'Import the collections JSON from ${descriptorStatic.docsPath}',
+                'Set it up automatically with the superuser login, or import '
+                'the collections JSON from ${descriptorStatic.docsPath}.',
+            canCreate: true,
+            adminFields: _superuser
+                ? const []
+                : const [
+                    ConfigField(
+                      key: 'identity',
+                      label: 'Superuser email',
+                      kind: ConfigFieldKind.text,
+                    ),
+                    ConfigField(
+                      key: 'password',
+                      label: 'Superuser password',
+                      kind: ConfigFieldKind.secret,
+                    ),
+                  ],
+            adminNote:
+                'Only a superuser may create collections. Nija signs in with '
+                'it once to create them and does not keep it; it keeps '
+                'syncing as the user you entered.',
+            consoleUrl: '${_url.replaceFirst(RegExp(r'/+$'), '')}/_/',
+            consoleLabel: 'Open PocketBase admin',
           );
+  }
+
+  bool get _superuser => _authCollection == '_superusers' && _identity != null;
+
+  /// Fields of the two collections, as in `docs/backends/pocketbase.md`.
+  static List<Map<String, Object?>> _fields(
+    String owner, {
+    required bool items,
+  }) {
+    Map<String, Object?> f(
+      String name,
+      String type, [
+      Map<String, Object?> o = const {},
+    ]) => {'name': name, 'type': type, ...o};
+    const req = {'required': true};
+    return items
+        ? [
+            f('clip_id', 'text', {'required': true, 'max': 64}),
+            f('device_id', 'text', req),
+            f('device_name', 'text'),
+            f('content_type', 'text', req),
+            f('content', 'text', {'max': 2000000}),
+            f('blob_ref', 'text'),
+            f('blob', 'file', {'maxSelect': 1, 'maxSize': 26214400}),
+            f('content_hash', 'text', req),
+            f('size_bytes', 'number'),
+            f('encrypted', 'bool'),
+            f('nonce', 'text'),
+            f('created_at', 'date', req),
+            f('updated_at', 'date', req),
+            f('deleted_at', 'date'),
+            f('target_device_id', 'text'),
+            f('key_version', 'number'),
+            f('sig', 'text'),
+            if (owner.isNotEmpty)
+              f('owner', 'relation', {'collectionId': owner, 'maxSelect': 1}),
+          ]
+        : [
+            f('device_id', 'text', req),
+            f('name', 'text'),
+            f('platform', 'text'),
+            f('last_seen', 'date', req),
+            f('app_version', 'text'),
+            f('status', 'text'),
+            f('role', 'text'),
+            f('expires_at', 'date'),
+            f('paired_by', 'text'),
+            f('sign_pub', 'text'),
+            f('box_pub', 'text'),
+            f('admin', 'bool'),
+            f('admin_pub', 'text'),
+            f('membership_version', 'number'),
+            f('membership_sig', 'text'),
+            f('key_version', 'number'),
+            f('key_envelope', 'text', {'max': 4096}),
+            f('permissions', 'text'),
+            f('admin_envelope', 'text', {'max': 4096}),
+            if (owner.isNotEmpty)
+              f('owner', 'relation', {'collectionId': owner, 'maxSelect': 1}),
+          ];
+  }
+
+  @override
+  Future<void> createSchema({Map<String, String> admin = const {}}) async {
+    final id = admin['identity']?.trim() ?? '';
+    final pw = admin['password'] ?? '';
+    final PocketBase su;
+    if (id.isNotEmpty && pw.isNotEmpty) {
+      su = PocketBase(_url);
+      try {
+        await su.collection('_superusers').authWithPassword(id, pw);
+      } on ClientException catch (e) {
+        su.close();
+        throw BackendException(
+          'PocketBase superuser sign-in failed: ${_detail(e)}',
+          cause: e,
+          isAuth: true,
+        );
+      }
+    } else if (_superuser) {
+      await _ensureAuth();
+      su = _c;
+    } else {
+      throw BackendException(
+        'Creating collections needs a PocketBase superuser.',
+        isAuth: true,
+      );
+    }
+    try {
+      // Rows belong to the user Nija signs in as; the rules scope them to
+      // it. Without a sign-in the collections are public, as the docs
+      // describe for a private LAN.
+      final signedIn = _identity != null && _password != null;
+      var owner = '';
+      if (signedIn) {
+        final users = _authCollection == '_superusers'
+            ? 'users'
+            : _authCollection;
+        try {
+          owner = (await su.collections.getOne(users)).id;
+        } on ClientException catch (e) {
+          if (e.statusCode != 404) rethrow;
+        }
+      }
+      final rule = !signedIn
+          ? ''
+          : owner.isEmpty
+          ? "@request.auth.id != ''"
+          : "@request.auth.id != '' && owner = @request.auth.id";
+      for (final (name, items) in [
+        (_collection, true),
+        (_devicesCollection, false),
+      ]) {
+        final fields = _fields(owner, items: items);
+        final CollectionModel? have;
+        try {
+          have = await su.collections.getOne(name);
+        } on ClientException catch (e) {
+          if (e.statusCode != 404) rethrow;
+          final key = items ? 'clip_id' : 'device_id';
+          await su.collections.create(
+            body: {
+              'name': name,
+              'type': 'base',
+              'fields': fields,
+              'indexes': [
+                'CREATE UNIQUE INDEX idx_${name}_$key ON $name ($key)',
+                if (items)
+                  'CREATE INDEX idx_${name}_updated_at ON $name (updated_at)',
+              ],
+              for (final r in const [
+                'listRule',
+                'viewRule',
+                'createRule',
+                'updateRule',
+                'deleteRule',
+              ])
+                r: rule,
+            },
+          );
+          continue;
+        }
+        // An older collection: add the fields it lacks, keep the rest.
+        final names = {for (final f in have.fields) f.name};
+        final add = [
+          for (final f in fields)
+            if (!names.contains(f['name'])) f,
+        ];
+        if (add.isEmpty) continue;
+        await su.collections.update(
+          have.id,
+          body: {
+            'fields': [for (final f in have.fields) f.toJson(), ...add],
+          },
+        );
+      }
+    } catch (e) {
+      throw _wrap(e);
+    } finally {
+      if (!identical(su, _pb)) su.close();
+    }
   }
 
   /// Signed-in record id, used to stamp `owner` so collection rules can
@@ -473,8 +665,13 @@ class PocketBaseBackend implements SyncBackend {
   static Object? _nullIfEmpty(Object? v) =>
       (v is String && v.isEmpty) ? null : v;
 
-  static String _pbDate(DateTime d) =>
-      d.toUtc().toIso8601String().replaceFirst('T', ' ');
+  /// PocketBase keeps milliseconds and compares dates as text, so a
+  /// cursor with microseconds would sort after the row it came from and
+  /// pull that row again.
+  static String _pbDate(DateTime d) => DateTime.fromMillisecondsSinceEpoch(
+    d.millisecondsSinceEpoch,
+    isUtc: true,
+  ).toIso8601String().replaceFirst('T', ' ');
 
   static String _detail(ClientException e) {
     final msg = e.response['message'];

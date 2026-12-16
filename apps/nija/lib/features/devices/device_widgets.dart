@@ -501,7 +501,7 @@ Future<bool?> confirmRemove(
 }) async {
   final scheme = Theme.of(context).colorScheme;
   var deleteClips = false;
-  return showDialog<bool>(
+  return await showDialog<bool>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) => AlertDialog(

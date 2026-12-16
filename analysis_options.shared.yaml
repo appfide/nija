@@ -1,6 +1,10 @@
 # Shared analysis options: workspace packages `include` this file.
 include: package:very_good_analysis/analysis_options.yaml
 
+# very_good_analysis 11 dropped this; keep the repo's existing style.
+formatter:
+  trailing_commas: preserve
+
 analyzer:
   language:
     strict-casts: true
