@@ -80,7 +80,7 @@ class SecretStore {
 
   /// Writes a secret (deletes when [value] is null/empty).
   Future<void> write(String key, String? value) async {
-    if (value == null || value.isEmpty) return delete(key);
+    if (value == null || value.isEmpty) return await delete(key);
     final outcome = await _call(() => _secure.write(key: key, value: value));
     if (outcome == _Outcome.ok) {
       await _prefs.remove('$_fallbackPrefix$key');
@@ -128,7 +128,7 @@ class SecretStore {
     );
     if (probe != _Outcome.ok) return probe;
     if (!present) return _Outcome.ok;
-    return _call(() => _secure.delete(key: key));
+    return await _call(() => _secure.delete(key: key));
   }
 
   Future<_Outcome> _call(Future<void> Function() op) async {

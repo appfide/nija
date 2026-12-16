@@ -942,7 +942,7 @@ class SyncEngine {
   /// unchanged (legacy group): a signed group refuses earlier.
   Future<Device> _signed(Device d) async {
     final a = adminKey;
-    return a == null ? d : ClipSigning.signMembership(d, a);
+    return a == null ? d : await ClipSigning.signMembership(d, a);
   }
 
   void _requireAdminIfSigned() {
@@ -1177,13 +1177,13 @@ class SyncEngine {
   Future<bool> _authentic(ClipItem item, Device? sender) async {
     final pub = sender?.signPub;
     if (pub == null) return !isSignedGroup;
-    return ClipSigning.verifyItem(item, pub);
+    return await ClipSigning.verifyItem(item, pub);
   }
 
   Future<bool> _verified(Device d) async {
     final admin = trustedAdminPub;
     if (admin == null) return true;
-    return ClipSigning.verifyMembership(d, admin);
+    return await ClipSigning.verifyMembership(d, admin);
   }
 
   /// Reads the device list, refreshes this device's presence and applies

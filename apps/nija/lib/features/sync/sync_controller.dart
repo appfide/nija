@@ -310,21 +310,22 @@ class SyncController extends Notifier<SyncStatus> {
   });
 
   /// Push + pull now.
-  Future<void> syncNow() async => _engine?.syncNow();
+  Future<void> syncNow() async => await _engine?.syncNow();
 
   /// Reads the clipboard immediately (mobile entry points).
-  Future<void> captureNow() async => _clipboard?.checkNow();
+  Future<void> captureNow() async => await _clipboard?.checkNow();
 
   /// Checks clipboard access for the Permissions section.
   Future<ClipboardProbe> probeClipboard() async =>
-      _clipboard?.probe() ??
+      await _clipboard?.probe() ??
       const ClipboardProbe(
         ClipboardAccess.blocked,
         'Capture service not running.',
       );
 
   /// Writes [item] to the clipboard.
-  Future<void> copyToClipboard(ClipItem item) async => _clipboard?.write(item);
+  Future<void> copyToClipboard(ClipItem item) async =>
+      await _clipboard?.write(item);
 
   /// Stops recording the clipboard while [held] is true, without touching
   /// the saved *Pause capture* setting: used while the user copies a
@@ -337,7 +338,7 @@ class SyncController extends Notifier<SyncStatus> {
 
   /// Writes [text] to the clipboard without recording it in history.
   Future<void> copyTextUnrecorded(String text) async =>
-      _clipboard?.writeText(text);
+      await _clipboard?.writeText(text);
 
   /// Whether this device captured [item], and so may delete it from the
   /// group. Other devices' clips can only be removed from this device.
@@ -362,7 +363,7 @@ class SyncController extends Notifier<SyncStatus> {
   Future<void> delete(ClipItem item) async {
     final store = ref.read(localStoreProvider);
     final now = DateTime.now().toUtc();
-    if (!owns(item)) return store.hide(item.id, now);
+    if (!owns(item)) return await store.hide(item.id, now);
     await store.delete(item.id, now);
     await _engine?.syncNow();
   }

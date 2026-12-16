@@ -193,7 +193,7 @@ class ClipboardService with ClipboardListener, WidgetsBindingObserver {
   /// lands a beat after `resumed`; iOS is similar. Wait briefly, then retry
   /// once if the first read came back empty.
   Future<void> _checkAfterResume() async {
-    if (!PlatformInfo.isMobile) return checkNow();
+    if (!PlatformInfo.isMobile) return await checkNow();
     await Future<void>.delayed(const Duration(milliseconds: 400));
     final before = _lastSeenHash;
     await checkNow();

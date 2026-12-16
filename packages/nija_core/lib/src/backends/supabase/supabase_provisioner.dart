@@ -522,7 +522,7 @@ class SupabaseProvisioner {
   Future<SupabaseProject> createProject(
     SupabaseOrg org, {
     String name = 'nija',
-  }) async => api.createProject(
+  }) async => await api.createProject(
     orgSlug: org.slug,
     name: name,
     dbPassword: _randomToken(24),

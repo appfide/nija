@@ -57,7 +57,7 @@ abstract final class ClipSigning {
   static Future<bool> verifyItem(ClipItem item, String signPub) async {
     final sig = item.sig;
     if (sig == null) return false;
-    return DeviceKeys.verify(
+    return await DeviceKeys.verify(
       itemBytes(item),
       signature: sig,
       publicKey: signPub,
@@ -104,7 +104,7 @@ abstract final class ClipSigning {
   static Future<bool> verifyMembership(Device device, String adminPub) async {
     final sig = device.membershipSig;
     if (sig == null || device.adminPub != adminPub) return false;
-    return DeviceKeys.verify(
+    return await DeviceKeys.verify(
       membershipBytes(device),
       signature: sig,
       publicKey: adminPub,
