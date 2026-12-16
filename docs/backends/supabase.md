@@ -2,6 +2,49 @@
 
 Direct client → Supabase project (PostgREST + Realtime). No server component.
 
+## Sign in with Supabase (easiest)
+
+On the database screen, pick Supabase and tap **Sign in with Supabase**.
+Supabase's own page opens in the browser: sign in (or sign up; the free plan
+is enough) and approve Nija. Back in the app, choose **Create a new
+project** (recommended) or one of your projects, and Nija sets it up:
+
+1. Creates the project in the region Supabase recommends for you, with a
+   random database password that nothing needs (reset it in the dashboard
+   if you ever want direct database access).
+2. Waits until it is running, about two minutes.
+3. Creates the tables, indexes and realtime with the setup SQL below, in
+   the signed-in mode: row level security lets each row be read only by
+   the account that wrote it, and the open policy for the publishable key
+   is removed.
+4. Creates one **sync account** (`sync-…@nija.invalid`, a reserved domain
+   that receives no mail) with a random password. It uses a temporary
+   secret key created for this one call and deleted right after, so the
+   project's own secret keys are never read.
+5. On a project it created, turns off sign-ups (and anonymous sign-ins), so
+   the publishable key cannot create accounts. On an existing project the
+   sign-in settings are left alone.
+
+Then it withdraws its access (`POST /v1/oauth/revoke`): after setup the app
+holds only the project URL, the publishable key and the sync account, and
+keeps them in the system credential store. Pairing hands them to your other
+devices, which never see Supabase.
+
+What Nija asks Supabase for, through the [Management
+API](https://supabase.com/docs/reference/api/introduction) with OAuth and
+PKCE: `organizations:read`, `projects:read` and `projects:write` (list and
+create projects), `database:write` (run the setup SQL), `secrets:read` and
+`secrets:write` (read the publishable key, create and delete the temporary
+key) and `auth:write` (turn off sign-ups). The access token stays on the
+device and goes only to `api.supabase.com`.
+
+If the project you pick already has Nija tables, the app warns first:
+those clips may belong to your other devices, which you join with
+**Join with a code** instead. Setting it up again starts a separate group.
+
+Builds without the OAuth app (forks, local builds) do not show the button;
+use the steps below.
+
 ## 1. Create the schema
 
 Quickest: enter the project URL and key in the app and tap **Check

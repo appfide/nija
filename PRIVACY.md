@@ -1,6 +1,6 @@
 # Nija privacy policy
 
-Last updated: 18 October 2026
+Last updated: 19 October 2026
 
 Nija is a clipboard manager made by Appfide Private Limited, XXI/152 Panadans,
 Cochin University Post, Ernakulam 682022, Kerala, India ("we"). This policy
@@ -35,9 +35,13 @@ still sees clip sizes, timestamps and device names, as explained in
   is sent there besides your clips and your devices' records.
 - **github.com**, only when you open *About → Get it on your other devices*,
   to list the latest release. No identifier is sent.
-- **api.supabase.com**, only if you choose *Set up automatically* for a
-  Supabase database, with the access token you paste for that one request.
-  The token is not stored.
+- **api.supabase.com**, only if you choose *Sign in with Supabase* or
+  *Set up automatically* for a Supabase database. Signing in opens
+  Supabase's own page in your browser; you approve Nija there, and the app
+  receives an access token that stays on the device. It uses the token to
+  create and set up a project in your account, then withdraws it, so we
+  keep no access to your Supabase account. A token you paste for *Set up
+  automatically* is used for that one request and not stored.
 
 The app makes no other connections.
 

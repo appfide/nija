@@ -90,7 +90,38 @@ upload key.
 | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | Release-sign APK/AAB. Generate: `keytool -genkey -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload`, then `base64 -i upload-keystore.jks`. Without these, CI signs with the debug key, installable, but users cannot upgrade in place across releases. |
 | `MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD`, `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` | Developer ID signing + notarization. Wired; see [macOS signing and notarization](#macos-signing-and-notarization) for how to produce each one. All five must be present, the workflow skips signing entirely if `MACOS_CERT_P12_BASE64` is empty. |
 
+| `SUPABASE_OAUTH_CLIENT_ID`, `SUPABASE_OAUTH_CLIENT_SECRET` | *Sign in with Supabase*. See [the OAuth app](#sign-in-with-supabase-the-oauth-app). Without them the build shows only the manual Supabase setup. |
+
 Never commit any of these files. `.gitignore`, gitleaks and `scripts/verify_secrets.sh` all reject them.
+
+## Sign in with Supabase: the OAuth app
+
+*Sign in with Supabase* needs an OAuth app registered in a Supabase
+organization (dashboard → organization → *Settings* → *OAuth Apps*):
+
+- Redirect URI: `http://localhost:47823/auth/supabase`. Every platform
+  receives the answer on a local web server that runs only while the
+  sign-in is open. Supabase refuses app links (`nija://`) and plain `http`
+  to `127.0.0.1`, so the address must be exactly this one.
+- Scopes: `organizations:read`, `projects:read`, `projects:write`,
+  `database:write`, `secrets:read`, `secrets:write`, `auth:write`.
+
+Its id and secret go into the repository secrets above for release builds,
+and into `apps/nija/supabase_oauth.env` (gitignored) for local and App Store
+builds:
+
+```sh
+SUPABASE_OAUTH_CLIENT_ID=...
+SUPABASE_OAUTH_CLIENT_SECRET=...
+```
+
+```sh
+cd apps/nija && flutter run --dart-define-from-file=supabase_oauth.env
+```
+
+`scripts/build_appstore.sh` picks the file up on its own. The secret ships
+inside the app, as with every native OAuth client; PKCE is what protects
+the exchange, and anyone could register an app with the same name anyway.
 
 ## macOS signing and notarization
 

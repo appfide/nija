@@ -63,6 +63,10 @@ Pick one and follow its guide:
 Every option below has a free tier or runs on your own machine. The app shows these steps too, under *Getting started* on the database screen, and after you enter the address it checks the database and offers **Set up automatically** to create what is missing. The full guides add row level security, retention and upgrade notes.
 
 **Supabase** (hosted Postgres, realtime; the quickest)
+
+In Nija: *Choose a database → Supabase → Sign in with Supabase*. Sign in on supabase.com (or sign up, free) and approve Nija; it creates a project in your account, sets up the tables, a private sync account and row level security, turns off sign-ups for anyone else, then gives back its access. Nothing to copy or paste. [What it does, step by step](docs/backends/supabase.md#sign-in-with-supabase-easiest).
+
+Or connect a project yourself:
 1. Create a project at [supabase.com](https://supabase.com/dashboard/new).
 2. In Nija: *Choose a database → Supabase*, paste the Project URL and the publishable key from *Project Settings → API Keys*. Optionally add a user from *Authentication → Users* (tick *Auto confirm*) and enter its email and password, so row level security scopes the rows to it.
 3. Tap *Check database*, then either *Open SQL editor* (the setup SQL is already in it; press *Run*) or *Set up automatically* with a [personal access token](https://supabase.com/dashboard/account/tokens), used once and not stored.
