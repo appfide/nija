@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:nija/features/supabase/oauth_transport.dart';
 import 'package:nija/ui/app_theme.dart';
 import 'package:nija/ui/widgets/brand_mark.dart';
 import 'package:nija/ui/widgets/section_card.dart';
@@ -139,10 +140,22 @@ class OnboardingPage extends StatelessWidget {
 class _HowTo extends StatelessWidget {
   const _HowTo();
 
-  static const _steps = [
+  static const _manual = [
     'Create a free database you own. Supabase takes about two minutes; PocketBase, CouchDB, Firestore and MongoDB work too.',
     'Paste its address and key on the next screen. Nija checks it and sets up the tables for you.',
-    'Add your other devices: on this one open Settings → Devices → Add a device, and on the other install Nija and tap Join with a code.',
+  ];
+
+  static const _signIn = [
+    'Sign in with Supabase on the next screen. Nija creates a free database in your own account and sets it up; nothing to copy or paste.',
+    'Prefer your own server? PocketBase, CouchDB, Firestore and MongoDB work too, on the same screen.',
+  ];
+
+  static const _devices =
+      'Add your other devices: on this one open Settings → Devices → Add a device, and on the other install Nija and tap Join with a code.';
+
+  static List<String> get _steps => [
+    ...SupabaseOAuthConfig.available ? _signIn : _manual,
+    _devices,
   ];
 
   @override

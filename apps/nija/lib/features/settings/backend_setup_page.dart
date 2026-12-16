@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:nija/features/settings/backend_form.dart';
+import 'package:nija/features/supabase/supabase_connect_page.dart';
 import 'package:nija/features/sync/sync_controller.dart';
 import 'package:nija/providers.dart';
 import 'package:nija/ui/app_theme.dart';
@@ -34,6 +35,9 @@ class _BackendSetupPageState extends ConsumerState<BackendSetupPage> {
   bool _busy = false;
   bool _secure = true;
 
+  /// Bumped when the form values are replaced from outside the form.
+  int _formGen = 0;
+
   @override
   void initState() {
     super.initState();
@@ -59,6 +63,27 @@ class _BackendSetupPageState extends ConsumerState<BackendSetupPage> {
       _conn = null;
       _schema = null;
     });
+  }
+
+  /// Sign in with Supabase: creates and sets up a project, then saves it
+  /// like a filled-in form.
+  Future<void> _signInWithSupabase() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final result = await connectSupabase(context);
+    if (result == null || !mounted) return;
+    setState(() {
+      _values = {..._values, ...result.values};
+      _formGen++;
+      _secure = true;
+      _conn = null;
+      _schema = null;
+    });
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    await _save();
+    for (final w in result.warnings) {
+      messenger.showSnackBar(SnackBar(content: Text(w)));
+    }
   }
 
   BackendConfig get _config =>
@@ -330,6 +355,18 @@ class _BackendSetupPageState extends ConsumerState<BackendSetupPage> {
               ],
             ),
             Text(descriptor.description, style: theme.textTheme.bodySmall),
+            if (descriptor.id == SupabaseBackend.descriptorStatic.id &&
+                ref.watch(supabaseOAuthClientProvider).$1.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              _SupabaseSignInCard(
+                onPressed: _busy ? null : _signInWithSupabase,
+              ),
+              const SizedBox(height: 20),
+              Text(
+                'Or connect a project yourself',
+                style: theme.textTheme.titleSmall,
+              ),
+            ],
             if (descriptor.startSteps.isNotEmpty) ...[
               const SizedBox(height: 16),
               _StartCard(
@@ -342,7 +379,7 @@ class _BackendSetupPageState extends ConsumerState<BackendSetupPage> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
                 child: BackendForm(
-                  key: ValueKey('form-$_backendId'),
+                  key: ValueKey('form-$_backendId-$_formGen'),
                   descriptor: descriptor,
                   initialValues: _values,
                   onChanged: (v) => _values = v,
@@ -570,6 +607,60 @@ class _BackendTileState extends State<_BackendTile> {
 
 /// Getting started for one database: the steps from nothing to a working
 /// database, with a link to where it is created.
+class _SupabaseSignInCard extends StatelessWidget {
+  const _SupabaseSignInCard({required this.onPressed});
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Card(
+      key: const ValueKey('supabase-sign-in-card'),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+        side: BorderSide(color: scheme.primary, width: 1.5),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.bolt_rounded, color: scheme.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Easiest: sign in with Supabase',
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Nija creates a free project in your own Supabase account and '
+              'sets it up: the tables, a private sync account, and sign-ups '
+              'turned off for anyone else. Your clips go only to that '
+              'project, and Nija gives back its access to your account when '
+              'setup is done.',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              key: const ValueKey('supabase-sign-in'),
+              onPressed: onPressed,
+              icon: const Icon(Icons.login_rounded, size: 18),
+              label: const Text('Sign in with Supabase'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _StartCard extends StatelessWidget {
   const _StartCard({required this.descriptor, super.key});
   final BackendDescriptor descriptor;

@@ -205,6 +205,10 @@ jobs:
         if: matrix.target != 'ios'
         shell: bash
         working-directory: ${{ env.APP_DIR }}
+        env:
+          # Sign in with Supabase. Empty secrets build without it.
+          SUPABASE_OAUTH_CLIENT_ID: ${{ secrets.SUPABASE_OAUTH_CLIENT_ID }}
+          SUPABASE_OAUTH_CLIENT_SECRET: ${{ secrets.SUPABASE_OAUTH_CLIENT_SECRET }}
         run: |
           set -euo pipefail
           flutter pub get
@@ -214,16 +218,23 @@ jobs:
             --targets "${{ matrix.targets }}" \
             --artifact-name "$ARTIFACT_NAME" \
             --build-dart-define "APP_VERSION=$VERSION" \
-            --build-dart-define "GIT_SHA=${GITHUB_SHA::7}"
+            --build-dart-define "GIT_SHA=${GITHUB_SHA::7}" \
+            --build-dart-define "SUPABASE_OAUTH_CLIENT_ID=$SUPABASE_OAUTH_CLIENT_ID" \
+            --build-dart-define "SUPABASE_OAUTH_CLIENT_SECRET=$SUPABASE_OAUTH_CLIENT_SECRET"
 
       - name: Build unsigned iOS ipa
         if: matrix.target == 'ios'
         working-directory: ${{ env.APP_DIR }}
+        env:
+          SUPABASE_OAUTH_CLIENT_ID: ${{ secrets.SUPABASE_OAUTH_CLIENT_ID }}
+          SUPABASE_OAUTH_CLIENT_SECRET: ${{ secrets.SUPABASE_OAUTH_CLIENT_SECRET }}
         run: |
           set -euo pipefail
           flutter pub get
           flutter build ios --release --no-codesign \
-            --dart-define "APP_VERSION=$VERSION" --dart-define "GIT_SHA=${GITHUB_SHA::7}"
+            --dart-define "APP_VERSION=$VERSION" --dart-define "GIT_SHA=${GITHUB_SHA::7}" \
+            --dart-define "SUPABASE_OAUTH_CLIENT_ID=$SUPABASE_OAUTH_CLIENT_ID" \
+            --dart-define "SUPABASE_OAUTH_CLIENT_SECRET=$SUPABASE_OAUTH_CLIENT_SECRET"
           mkdir -p dist/ios/Payload
           cp -R build/ios/iphoneos/Runner.app dist/ios/Payload/
           (cd dist/ios && zip -qr "Nija-$VERSION-ios-unsigned.ipa" Payload)

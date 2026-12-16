@@ -10,6 +10,9 @@
 	<true/>
 	<key>com.apple.security.network.client</key>
 	<true/>
+	<!-- Sign in with Supabase answers on localhost while the sign-in is open. -->
+	<key>com.apple.security.network.server</key>
+	<true/>
 	<!-- Without this, the sandboxed keychain returns -34018. -->
 	<key>keychain-access-groups</key>
 	<array>
