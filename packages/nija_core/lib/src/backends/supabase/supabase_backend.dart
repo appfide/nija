@@ -470,7 +470,7 @@ class SupabaseBackend implements SyncBackend {
 
   /// SQL that creates the tables (or adds missing columns to existing
   /// ones), turns on row level security with a policy for [signedIn] or
-  /// anon-key access, and adds [items] to the realtime publication. Every
+  /// anon-key access (signed in, the anon-key policy is removed), and adds [items] to the realtime publication. Every
   /// statement is idempotent, so it is safe to run again.
   static String setupSql({
     required String items,
@@ -496,15 +496,22 @@ class SupabaseBackend implements SyncBackend {
       final policy = _ident('nija ${signedIn ? 'owner' : 'anon'} access');
       out
         ..writeln('alter table $t enable row level security;')
-        ..writeln('drop policy if exists $policy on $t;')
-        ..writeln(
-          signedIn
-              ? 'create policy $policy on $t for all to authenticated '
-                    'using (owner_id = auth.uid()) '
-                    'with check (owner_id = auth.uid());'
-              : 'create policy $policy on $t for all to anon '
-                    'using (true) with check (true);',
+        ..writeln('drop policy if exists $policy on $t;');
+      // Signed in, the publishable key alone must read nothing: drop the
+      // open policy an earlier anon-key setup created.
+      if (signedIn) {
+        out.writeln(
+          'drop policy if exists ${_ident('nija anon access')} on $t;',
         );
+      }
+      out.writeln(
+        signedIn
+            ? 'create policy $policy on $t for all to authenticated '
+                  'using (owner_id = auth.uid()) '
+                  'with check (owner_id = auth.uid());'
+            : 'create policy $policy on $t for all to anon '
+                  'using (true) with check (true);',
+      );
     }
     final t = 'public.${_ident(items)}';
     final lit = "'${items.replaceAll("'", "''")}'";
