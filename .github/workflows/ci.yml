@@ -120,7 +120,8 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, target: android, cmd: "flutter build apk --debug" }
-          - { os: ubuntu-latest, target: linux,   cmd: "flutter build linux --debug" }
+          # Pinned: ubuntu-latest (26.04, newer clang) fails -Werror on hotkey_manager_linux 0.2.0 (sometimes-uninitialized).
+          - { os: ubuntu-24.04, target: linux,   cmd: "flutter build linux --debug" }
           - { os: macos-latest,  target: macos,   cmd: "flutter build macos --debug" }
           - { os: windows-latest, target: windows, cmd: "flutter build windows --debug" }
     steps:
