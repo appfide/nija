@@ -233,6 +233,7 @@ class _BackendSetupPageState extends ConsumerState<BackendSetupPage> {
 
   Future<void> _save() async {
     if (!(_formKey.currentState?.validate() ?? true)) return;
+    final messenger = ScaffoldMessenger.of(context);
     if (_backendId != MemoryBackend.descriptorStatic.id &&
         _schema?.ok != true) {
       await _test();
@@ -246,29 +247,50 @@ class _BackendSetupPageState extends ConsumerState<BackendSetupPage> {
       await ref.read(localStoreProvider).resetCursor();
     }
     setState(() => _busy = true);
+    final sync = ref.read(syncControllerProvider.notifier);
+    void notSecured(Object e) => messenger
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            'Saved, but the group could not be secured yet: ${redactSecrets('$e')}. Use Settings → Devices → Secure this group once connected.',
+          ),
+        ),
+      );
+    // Keys first, settings second: the engine restarts the moment the
+    // database is saved, and the clipboard is captured meanwhile (on open,
+    // on resume, all the time on desktop). Saved this way, the very first
+    // push is already encrypted and signed.
+    var securing = false;
+    if (_secure && _backendId != 'memory') {
+      try {
+        securing = await sync.prepareSecureNewGroup(
+          ref
+              .read(settingsProvider)
+              .copyWith(backendId: _backendId, backendValues: _values),
+        );
+      } catch (e) {
+        notSecured(e);
+      }
+    }
     await notifier.update(
       (s) => s.copyWith(
         backendId: _backendId,
         backendValues: _values,
-        onboarded: true,
+        encryptionEnabled: securing ? true : null,
       ),
     );
-    if (_secure && _backendId != 'memory') {
+    if (securing) {
       try {
-        await ref.read(syncControllerProvider.notifier).secureNewGroup();
+        await sync.finishSecureNewGroup();
       } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context)
-            ..clearSnackBars()
-            ..showSnackBar(
-              SnackBar(
-                content: Text(
-                  'Saved, but the group could not be secured yet: ${redactSecrets('$e')}. Use Settings → Devices → Secure this group once connected.',
-                ),
-              ),
-            );
-        }
+        notSecured(e);
       }
+    }
+    // Leaving onboarding last: the router shows History (and its Capture
+    // button) as soon as this is set.
+    if (widget.onboarding) {
+      await notifier.update((s) => s.copyWith(onboarded: true));
     }
     if (!mounted) return;
     setState(() => _busy = false);
