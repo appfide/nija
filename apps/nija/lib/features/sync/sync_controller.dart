@@ -776,17 +776,45 @@ class SyncController extends Notifier<SyncStatus> {
   /// group with an admin key. No-op when the group is already signed.
   Future<void> secureNewGroup() async {
     final s = ref.read(settingsProvider);
-    if (!s.syncsRemotely) return;
-    final repo = ref.read(settingsRepositoryProvider);
-    if (repo.loadTrustedAdminPub(s.backendScope) != null) return;
+    if (!await prepareSecureNewGroup(s)) return;
     if (!s.encryptionEnabled) {
-      final bytes = List<int>.generate(32, (_) => Random.secure().nextInt(256));
-      await repo.saveKeyring({1: base64UrlEncode(bytes)});
       await ref
           .read(settingsProvider.notifier)
           .update((x) => x.copyWith(encryptionEnabled: true));
     }
-    await secureGroup();
+    await finishSecureNewGroup();
+  }
+
+  /// First half of [secureNewGroup], for a database that is not saved yet:
+  /// puts a fresh passphrase (when [draft] does not encrypt already) and a
+  /// new admin key in place for [draft]'s group *before* its settings are
+  /// saved. Saving them then starts the engine encrypting and signed from
+  /// its first push, so no clip captured meanwhile leaves in plaintext.
+  ///
+  /// Returns false when there is nothing to secure (local only, or this
+  /// device already pins an admin for that group). Otherwise save the
+  /// settings with `encryptionEnabled: true` and call
+  /// [finishSecureNewGroup].
+  Future<bool> prepareSecureNewGroup(AppSettings draft) async {
+    if (!draft.syncsRemotely) return false;
+    final repo = ref.read(settingsRepositoryProvider);
+    if (repo.loadTrustedAdminPub(draft.backendScope) != null) return false;
+    if (!draft.encryptionEnabled) {
+      final bytes = List<int>.generate(32, (_) => Random.secure().nextInt(256));
+      await repo.saveKeyring({1: base64UrlEncode(bytes)});
+    }
+    final key = await AdminKey.generate();
+    await repo.saveAdminKey(draft.backendScope, await key.encode());
+    await repo.saveTrustedAdminPub(draft.backendScope, key.publicKey);
+    return true;
+  }
+
+  /// Second half of [secureNewGroup]: signs the membership rows with the
+  /// admin key [prepareSecureNewGroup] stored, once the settings are saved.
+  Future<void> finishSecureNewGroup() async {
+    await restart();
+    await _managed.secureGroup();
+    log.i('new group secured');
   }
 
   /// Whether other verified admins exist in this group, so it stays

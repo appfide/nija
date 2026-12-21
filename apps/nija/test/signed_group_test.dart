@@ -522,6 +522,60 @@ void main() {
 }
 
 void _defaultSecurityTests() {
+  test(
+    'a clip captured while a new database is being saved never leaves in '
+    'plaintext',
+    () async {
+      // The order the database page saves in: keys for the draft first,
+      // then the settings (the engine restarts here, and the clipboard keeps
+      // being captured), then the membership signatures.
+      final shared = MemoryStore();
+      final host = await _boot(
+        const AppSettings(deviceId: 'host-id', deviceName: 'Host'),
+        shared,
+      );
+      await host.sync.start();
+      final draft = host.c
+          .read(settingsProvider)
+          .copyWith(
+            backendId: _host.backendId,
+            backendValues: _host.backendValues,
+          );
+      expect(await host.sync.prepareSecureNewGroup(draft), isTrue);
+      await host.c
+          .read(settingsProvider.notifier)
+          .update(
+            (s) => s.copyWith(
+              backendId: draft.backendId,
+              backendValues: draft.backendValues,
+              encryptionEnabled: true,
+            ),
+          );
+      await host.sync.restart();
+      await host.c
+          .read(localStoreProvider)
+          .capture(_clip('copied right after saving', device: 'host-id'));
+      await host.sync.syncNow();
+      await host.sync.finishSecureNewGroup();
+      await host.c
+          .read(localStoreProvider)
+          .capture(_clip('copied once secured', device: 'host-id'));
+      await host.sync.syncNow();
+      expect(host.status.selfVerified, isTrue);
+      expect(host.sync.isAdmin, isTrue);
+      for (final item in shared.items.values) {
+        expect(item.encrypted, isTrue, reason: 'no plaintext ever pushed');
+        expect(item.content, isNot(contains('copied')));
+      }
+      // Saving the same group again secures nothing new.
+      expect(
+        await host.sync.prepareSecureNewGroup(host.c.read(settingsProvider)),
+        isFalse,
+      );
+      await host.dispose();
+    },
+  );
+
   test('secureNewGroup encrypts with a random passphrase and signs', () async {
     final shared = MemoryStore();
     final host = await _boot(_host.copyWith(encryptionEnabled: false), shared);
